@@ -3,6 +3,14 @@ class Obj::Changes
     @changes = {}
   end
 
+  def changes
+    @changes
+  end
+
+  def size
+    @changes.size
+  end
+
   def add(change)
     return if change.old_value == change.new_value
 
@@ -30,5 +38,9 @@ class Obj::Changes
     return false unless other.is_a?(self.class)
 
     @changes.to_a.all?{ |k, v| other.for_sym(k) == v}
+  end
+
+  def to_s
+    @changes.map{ |k, v| "#{k}: #{v.old_value} -> #{v.new_value}" }.join(", ")
   end
 end

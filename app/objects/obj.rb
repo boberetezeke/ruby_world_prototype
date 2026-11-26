@@ -69,6 +69,20 @@ class Obj
     @rel_cache[rel.name] = true
   end
 
+  def history
+    if @db
+      @db.changes_for_obj(self).each do |change|
+        @changes.add(change)
+      end
+    end
+
+    @changes
+  end
+
+  def object_guid
+    GitBase::ObjectGuid.new(self.class, self.type_sym, self.db_id)
+  end
+
   def dup
     d = self.class.allocate
     d.reset(@type_sym, SecureRandom.hex, @attrs, db_obj: @db_obj)

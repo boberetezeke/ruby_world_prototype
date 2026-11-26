@@ -1,3 +1,5 @@
+require 'git_base'
+
 class Obj::Database
   attr_accessor :tag_context, :database_adapter, :database_adapter_class
 
@@ -17,11 +19,11 @@ class Obj::Database
     database_adapter.create_table(table_name, attrs_and_types)
   end
 
-  def self.load_or_reload(database, database_filename: nil)
+  def self.load_or_reload(database, database_filename: nil, git_path: nil)
     if database
       database.database_adapter_class.load_or_reload(database, database.database_adapter)
     else
-      database = self.new(database_adapter_class: database_adapter_for(database_filename), filename: database_filename)
+      database = self.new(database_adapter_class: database_adapter_for(database_filename), filename: database_filename, git_path: git_path)
     end
 
     database
@@ -65,6 +67,18 @@ class Obj::Database
     @database_adapter.register_class(obj_class)
   end
 
+  def changes_for_obj(obj)
+    changes = []
+    if @git_base
+      changes = @git_base.history(object_guid: obj.object_guid).entries.map do |entry|
+        entry.changes_summary.changes.map do |sym, change|
+          Obj::Change.new(sym, change.old_value, change.new_value)
+        end
+      end.flatten
+    end
+
+    changes
+  end
 
   def serialize
     @database_adapter.serialize
@@ -108,6 +122,9 @@ class Obj::Database
 
   def add_obj(obj)
     @database_adapter.add_obj(obj)
+    if @git_base
+      @git_base.update(obj.object_guid, obj.attrs)
+    end
   end
 
   def rem_obj(obj)
@@ -116,6 +133,9 @@ class Obj::Database
 
   def update_obj(obj)
     @database_adapter.update_obj(obj)
+    if @git_base
+      @git_base.update(obj.object_guid, obj.attrs)
+    end
   end
 
   def where_by(type_sym, finder_hash)

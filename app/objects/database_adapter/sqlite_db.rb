@@ -115,6 +115,8 @@ class Obj
         db_context = self
         @db.create_table table_name do
           primary_key :id
+          string :db_guid
+          string :_branch
           columns.each do |col_name, col_type|
             instance_eval("#{db_context.translate_column_type(col_type)} col_name#{db_context.translate_column_suffix_for_create_table(col_type)}")
           end
@@ -212,6 +214,7 @@ class Obj
         return if obj.db_obj
 
         obj.added_to_db(@database,
+                        # db_obj: sequel_klass(obj).create(db_attrs(obj).merge(db_guid: new_db_guid)),
                         db_obj: sequel_klass(obj).create(db_attrs(obj)),
                         rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self))
         obj
@@ -261,6 +264,10 @@ class Obj
         belongs_to_rels = belongs_to_relationships(obj)
         non_relationship_attrs(obj, belongs_to_rels).merge(
           relationship_attrs(obj, belongs_to_rels))
+      end
+
+      def new_db_guid
+        SecureRandom.hex + Time.now.strftime('--%Y-%m-%d--%H:%M:%S.%L')
       end
 
       def non_relationship_attrs(obj, belongs_to_rels)
@@ -416,7 +423,9 @@ class Obj
         obj = klass.allocate
         attrs = sequel_obj.values.reject{|k,_| k == :id}
         translate_polymorphic_values(klass, attrs)
-        obj.reset(type_sym, SecureRandom.hex, attrs, rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self))
+        obj.reset(type_sym, SecureRandom.hex, attrs,
+                  rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self),
+                  track_changes: false)
         obj.added_to_db(
           @database,
           db_obj: sequel_obj,

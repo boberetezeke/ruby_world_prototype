@@ -181,13 +181,13 @@ end
 describe Obj::Database do
   context 'when using in memory database' do
     subject {
-      Obj::Database.new(database_adapter_class: database_adapter_class)
+      Obj::Database.new(database_adapter_class: database_adapter_class, git_path: 'test_git')
     }
 
     let(:database_adapter_class) { Obj::DatabaseAdapter::InMemoryDb }
 
     context 'when loading after save' do
-      let(:database) { described_class.load_or_reload(nil, database_filename: 'test_db.yml') }
+      let(:database) { described_class.load_or_reload(nil, database_filename: 'test_db.yml', git_path: 'test_git') }
       before do
         a = Obj::A.new(1,2)
         b = Obj::B.new(3)
@@ -243,6 +243,7 @@ describe Obj::Database do
       Obj::Database.rollback([
         CreateA, CreateB, CreateC, CreateD1, CreateD2, CreateE, CreateF, CreateG, CreateA2
       ], subject)
+      system("rm -rf test_git")
     end
 
     #
@@ -280,6 +281,13 @@ describe Obj::Database do
         a2 = subject.find_by(:a, {id: a.db_id})
 
         expect(a2.x).to eq('1')
+        history = a2.history
+        expect(history.size).to eq(2)
+
+        expect(history.changes[:x].old_value).to eq(nil)
+        expect(history.changes[:x].new_value).to eq(1)
+        expect(history.changes[:y].old_value).to eq(nil)
+        expect(history.changes[:y].new_value).to eq(2)
         # puts "at end of 'saves only a'"
       end
 
@@ -336,11 +344,16 @@ describe Obj::Database do
         b2 = subject.find_by(:b, {id: b.db_id})
         expect(b2.a).to eq(a)
 
+        b_history = b2.history
+
         b2.z = 4
         b2.save
 
         b3 = subject.find_by(:b, {id: b.db_id})
         expect(b3.a).to eq(a)
+
+        b_history = b3.history
+        expect(b_history.size).to eq(3)
       end
 
       it 'creates a and b related, then updates b with a new a' do
