@@ -341,7 +341,7 @@ describe Obj::Database do
 
         subject.save
 
-        b2 = subject.find_by(:b, {id: b.db_id})
+        b2 = subject.find_by(:b, {id: b})
         expect(b2.a).to eq(a)
 
         b_history = b2.history
@@ -349,7 +349,7 @@ describe Obj::Database do
         b2.z = 4
         b2.save
 
-        b3 = subject.find_by(:b, {id: b.db_id})
+        b3 = subject.find_by(:b, {id: b})
         expect(b3.a).to eq(a)
 
         b_history = b3.history
@@ -386,7 +386,7 @@ describe Obj::Database do
 
         subject.add_obj(a)
 
-        b.a_id = a.db_id
+        b.a = a
 
         subject.add_obj(b)
 

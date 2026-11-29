@@ -1,10 +1,12 @@
 class Obj::Changes
+  attr_reader :changes, :history
   def initialize
-    @changes = {}
+    reset
   end
 
-  def changes
-    @changes
+  def reset
+    @changes = {}
+    @history = []
   end
 
   def size
@@ -12,6 +14,7 @@ class Obj::Changes
   end
 
   def add(change)
+    @history << change
     return if change.old_value == change.new_value
 
     last_change = @changes[change.sym]

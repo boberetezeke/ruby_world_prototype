@@ -211,13 +211,13 @@ class Obj
 
       def add_obj(obj)
         # return if already in database
-        return if obj.db_obj
+        return false if obj.db_obj
 
         obj.added_to_db(@database,
                         # db_obj: sequel_klass(obj).create(db_attrs(obj).merge(db_guid: new_db_guid)),
                         db_obj: sequel_klass(obj).create(db_attrs(obj)),
                         rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self))
-        obj
+        true
       end
 
       def rem_obj(obj)
@@ -226,6 +226,8 @@ class Obj
 
       def update_obj(obj)
         obj.db_obj.update(db_attrs(obj))
+        obj.updated_in_db(self)
+        true
       end
 
 
@@ -319,6 +321,8 @@ class Obj
           finder_hash.map do |k,v|
             if klass.relationships[k]
               [klass.relationships[k].foreign_key, v.db_obj.id]
+            elsif k == :id
+              [k, v.db_id]
             elsif v.is_a?(Symbol)
               [k, type_sym_to_class(v).to_s]
             else
@@ -426,7 +430,7 @@ class Obj
         obj.reset(type_sym, SecureRandom.hex, attrs,
                   rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self),
                   track_changes: false)
-        obj.added_to_db(
+        obj.loaded_from_db(
           @database,
           db_obj: sequel_obj,
           rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self))

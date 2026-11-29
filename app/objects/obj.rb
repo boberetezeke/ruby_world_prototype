@@ -30,9 +30,22 @@ class Obj
     @db_obj&.id
   end
 
+  def updated_in_db(db)
+    @changes.reset
+  end
+
   def added_to_db(db, db_obj: nil, rel_adapter: nil)
+    added_to_or_loaded_from_db(db, db_obj: db_obj, rel_adapter: rel_adapter)
+  end
+
+  def loaded_from_db(db, db_obj: nil, rel_adapter: nil)
+    added_to_or_loaded_from_db(db, db_obj: db_obj, rel_adapter: rel_adapter)
+  end
+
+  def added_to_or_loaded_from_db(db, db_obj: nil, rel_adapter: nil)
     @db = db
     @db_obj = db_obj
+    @changes.reset
     if rel_adapter
       rel_adapter.in_mem_adapter = Obj::DatabaseAdapter::InMemoryRelationship.new(self)
       @rel_adapter = rel_adapter
@@ -71,8 +84,11 @@ class Obj
 
   def history
     if @db
-      @db.changes_for_obj(self).each do |change|
+      @db.changes_for_obj(self).reverse_each do |change|
+        puts "Obj::Changes before: #{@changes}"
         @changes.add(change)
+        puts "Obj::Changes after: #{@changes}"
+        puts
       end
     end
 

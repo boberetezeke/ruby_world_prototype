@@ -71,6 +71,7 @@ class Obj::Database
     changes = []
     if @git_base
       changes = @git_base.history(object_guid: obj.object_guid).entries.map do |entry|
+        puts "git::entry: #{entry}"
         entry.changes_summary.changes.map do |sym, change|
           Obj::Change.new(sym, change.old_value, change.new_value)
         end
@@ -121,20 +122,25 @@ class Obj::Database
   end
 
   def add_obj(obj)
-    @database_adapter.add_obj(obj)
-    if @git_base
-      @git_base.update(obj.object_guid, obj.attrs)
+    if @database_adapter.add_obj(obj)
+      if @git_base
+        @git_base.update(obj.object_guid, obj.attrs)
+      end
     end
   end
 
   def rem_obj(obj)
     @database_adapter.rem_obj(obj)
+    if @git_base
+      @git_base.delete(obj.object_guid)
+    end
   end
 
   def update_obj(obj)
-    @database_adapter.update_obj(obj)
-    if @git_base
-      @git_base.update(obj.object_guid, obj.attrs)
+    if @database_adapter.update_obj(obj)
+      if @git_base
+        @git_base.update(obj.object_guid, obj.attrs)
+      end
     end
   end
 

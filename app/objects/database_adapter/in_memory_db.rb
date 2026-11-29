@@ -140,7 +140,8 @@ class Obj
         obj.added_to_db(self, db_obj: obj)
 
         objs_of_type[obj.id] = obj
-        obj
+
+        true
       end
 
       def rem_obj(obj)
@@ -150,8 +151,9 @@ class Obj
       end
 
       def update_obj(obj)
-        return if obj.changes.empty?
+        return false if obj.changes.empty?
         @changes.push({change_type: :update_obj, obj: obj})
+        true
       end
 
       def where_by(type_sym, finder_hash)
