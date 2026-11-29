@@ -22,9 +22,10 @@ class Obj::BankOfAmericaStore < Obj::Store
       lines = CSV.readlines(fn, headers: true)
       charges = lines.map do |row|
         remote_id = row['Reference Number']
-        next if remote_id.nil?
+        posted_date = row['Posted Date']
+        next if remote_id.nil? || posted_date.nil?
 
-        date = Time.strptime(row['Posted Date'], '%m/%d/%Y').to_date
+        date = Time.strptime(posted_date, '%m/%d/%Y').to_date
         vendor_name = row['Payee']
         vendor_address = row['Address']
         amount = row['Amount'].to_f
