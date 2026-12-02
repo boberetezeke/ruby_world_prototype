@@ -6,4 +6,13 @@ class Obj::Change < Obj
   def to_s
     "Change(sym: #{@attrs[:sym]}, old_value: #{@attrs[:old_value]}, new_value: #{@attrs[:new_value]}, change_type: #{@attrs[:change_type]}, time: #{@attrs[:time]}, git_commit: #{@attrs[:git_commit]})"
   end
+
+  def == (other)
+    return false unless other.is_a?(Obj::Change)
+
+    self.change_type == other.change_type &&
+    self.sym == other.sym &&
+    self.old_value == other.old_value &&
+    self.new_value == other.new_value
+  end
 end

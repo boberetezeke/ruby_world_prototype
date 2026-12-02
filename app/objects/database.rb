@@ -71,7 +71,6 @@ class Obj::Database
     changes = []
     if @git_base
       changes = @git_base.history(object_guid: obj.object_guid).entries.map do |entry|
-        puts "git::entry: #{entry}"
         entry.changes_summary.changes.map do |sym, change|
           Obj::Change.new(sym, change.old_value, change.new_value)
         end
@@ -123,8 +122,9 @@ class Obj::Database
 
   def add_obj(obj)
     if @database_adapter.add_obj(obj)
+      obj.a_guid
       if @git_base
-        @git_base.update(obj.object_guid, obj.attrs)
+        @git_base.update(obj.object_guid, git_attrs(obj))
       end
     end
   end
@@ -139,9 +139,19 @@ class Obj::Database
   def update_obj(obj)
     if @database_adapter.update_obj(obj)
       if @git_base
-        @git_base.update(obj.object_guid, obj.attrs)
+        @git_base.update(obj.object_guid, git_attrs(obj))
       end
     end
+  end
+
+  def git_attrs(obj)
+    obj.attrs.map do |k, v|
+      if k == :id
+        [k, obj.db_guid.to_s]
+      elsif k.to_s =~ /^(.*)_id$/
+        [k, obj.send("#{$1}_guid").to_s]
+      end
+    end.to_h
   end
 
   def where_by(type_sym, finder_hash)

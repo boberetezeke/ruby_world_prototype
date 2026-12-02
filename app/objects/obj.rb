@@ -15,7 +15,7 @@ load "#{path}/database_adapter/in_memory_relationship.rb"
 
 class Obj
   attr_reader :id, :type_sym, :attrs, :changes
-  attr_reader :db_obj, :db
+  attr_reader :db_obj, :db, :db_guid
 
   def self.new_blank_obj(type_sym)
     d = classes[type_sym].allocate
@@ -34,17 +34,18 @@ class Obj
     @changes.reset
   end
 
-  def added_to_db(db, db_obj: nil, rel_adapter: nil)
-    added_to_or_loaded_from_db(db, db_obj: db_obj, rel_adapter: rel_adapter)
+  def added_to_db(db, db_obj: nil,  db_guid: nil, rel_adapter: nil)
+    added_to_or_loaded_from_db(db, db_obj: db_obj, db_guid: db_guid, rel_adapter: rel_adapter)
   end
 
-  def loaded_from_db(db, db_obj: nil, rel_adapter: nil)
-    added_to_or_loaded_from_db(db, db_obj: db_obj, rel_adapter: rel_adapter)
+  def loaded_from_db(db, db_obj: nil,  db_guid: nil, rel_adapter: nil)
+    added_to_or_loaded_from_db(db, db_obj: db_obj, db_guid: db_guid, rel_adapter: rel_adapter)
   end
 
-  def added_to_or_loaded_from_db(db, db_obj: nil, rel_adapter: nil)
+  def added_to_or_loaded_from_db(db, db_obj: nil, db_guid: nil, rel_adapter: nil)
     @db = db
     @db_obj = db_obj
+    @db_guid = db_guid
     @changes.reset
     if rel_adapter
       rel_adapter.in_mem_adapter = Obj::DatabaseAdapter::InMemoryRelationship.new(self)
@@ -54,11 +55,12 @@ class Obj
     end
   end
 
-  def reset(type_sym, id, attrs, db_obj: nil, track_changes: true, rel_adapter: Obj::DatabaseAdapter::InMemoryRelationship.new(self))
+  def reset(type_sym, id, attrs, db_obj: nil, db_guid: nil, track_changes: true, rel_adapter: Obj::DatabaseAdapter::InMemoryRelationship.new(self))
     @rel_adapter = rel_adapter
     @type_sym = type_sym
     @id = id
     @db_obj = db_obj
+    @db_guid = db_guid
     @attrs = default_belongs_to_attrs.merge(attrs)
     @rel_cache = {}
     @changes = Obj::Changes.new
@@ -85,14 +87,11 @@ class Obj
   def history
     if @db
       @db.changes_for_obj(self).reverse_each do |change|
-        puts "Obj::Changes before: #{@changes}"
         @changes.add(change)
-        puts "Obj::Changes after: #{@changes}"
-        puts
       end
     end
 
-    @changes
+    @changes.history
   end
 
   def object_guid
@@ -101,16 +100,21 @@ class Obj
 
   def dup
     d = self.class.allocate
-    d.reset(@type_sym, SecureRandom.hex, @attrs, db_obj: @db_obj)
+    d.reset(@type_sym, Obj::Id.new, @attrs, db_obj: @db_obj)
   end
 
   def default_belongs_to_attrs
     return @default_rel_attrs if @default_rel_attrs
-    @default_rel_attrs = self.class.relationships.select do |_, rel|
-      rel.rel_type == :belongs_to
-    end.map do |_, rel|
-      [rel.foreign_key, nil]
-    end.to_h
+    attrs = {}
+    belongs_to_rels.each do |_, rel|
+      attrs[rel.foreign_key] = nil
+      attrs[rel.foreign_guid] = nil
+    end
+    attrs.to_h
+  end
+
+  def belongs_to_rels
+    self.class.relationships.select { |_, rel| rel.rel_type == :belongs_to }
   end
 
   def self.defaults

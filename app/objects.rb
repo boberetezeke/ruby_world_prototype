@@ -1,6 +1,7 @@
 path = File.dirname(__FILE__)
 
 load "#{path}/objects/obj.rb"
+load "#{path}/objects/obj/id.rb"
 load "#{path}/objects/obj/change.rb"
 load "#{path}/objects/obj/changes.rb"
 load "#{path}/objects/store.rb"

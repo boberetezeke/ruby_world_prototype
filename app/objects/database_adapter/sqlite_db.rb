@@ -115,10 +115,13 @@ class Obj
         db_context = self
         @db.create_table table_name do
           primary_key :id
-          string :db_guid
+          string :guid
           string :_branch
           columns.each do |col_name, col_type|
             instance_eval("#{db_context.translate_column_type(col_type)} col_name#{db_context.translate_column_suffix_for_create_table(col_type)}")
+          end
+          db_context.belongs_to_relationships_from_type_sym(table_name).each do |name, rel|
+            instance_eval("String :#{rel.foreign_guid}")
           end
         end
       end
@@ -213,9 +216,10 @@ class Obj
         # return if already in database
         return false if obj.db_obj
 
+        db_guid = new_db_guid
         obj.added_to_db(@database,
-                        # db_obj: sequel_klass(obj).create(db_attrs(obj).merge(db_guid: new_db_guid)),
-                        db_obj: sequel_klass(obj).create(db_attrs(obj)),
+                        db_obj: sequel_klass(obj).create(db_attrs(obj).merge(guid: db_guid.to_s)),
+                        db_guid: db_guid,
                         rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self))
         true
       end
@@ -269,7 +273,7 @@ class Obj
       end
 
       def new_db_guid
-        SecureRandom.hex + Time.now.strftime('--%Y-%m-%d--%H:%M:%S.%L')
+        Obj::Id.new(id_type: :in_db)
       end
 
       def non_relationship_attrs(obj, belongs_to_rels)
@@ -287,9 +291,11 @@ class Obj
         belongs_to_rels.each do |name, rel|
           rel_obj = obj.send(name)
           if rel_obj && !rel_obj.db_obj
+            # this object is not yet in the database, so add it first
             add_obj(rel_obj)
           end
           k_and_vs.push([rel.foreign_key, rel_obj&.db_obj&.id])
+          k_and_vs.push([rel.foreign_guid, rel_obj&.db_obj&.guid])
           if rel_obj && rel.foreign_type
             k_and_vs.push([rel.foreign_type, rel_obj&.class.to_s])
           end
@@ -299,7 +305,11 @@ class Obj
       end
 
       def belongs_to_relationships(obj)
-        klass = type_sym_to_class(obj.type_sym)
+        belongs_to_relationships_from_type_sym(obj.type_sym)
+      end
+
+      def belongs_to_relationships_from_type_sym(type_sym)
+        klass = type_sym_to_class(type_sym)
         klass.relationships.select do |_name, relationship|
           relationship.rel_type == :belongs_to
         end

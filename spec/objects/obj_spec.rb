@@ -1,4 +1,5 @@
 require_relative '../../app/objects/obj'
+require_relative '../../app/objects/obj/id'
 require_relative '../../app/objects/obj/change'
 require_relative '../../app/objects/obj/changes'
 

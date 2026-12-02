@@ -1,4 +1,5 @@
 require_relative '../../app/objects/obj'
+require_relative '../../app/objects/obj/id'
 require_relative '../../app/objects/obj/changes'
 require_relative '../../app/objects/obj/change'
 require_relative '../../app/objects/database'
@@ -233,6 +234,14 @@ describe Obj::Database do
     let(:database_adapter_class) { Obj::DatabaseAdapter::SqliteDb }
     before do
       # allow(Obj::Database).to receive(:database_adapter).and_return(Obj::DatabaseAdapter::SqliteDb)
+      Obj.register_class(Obj::A)
+      Obj.register_class(Obj::B)
+      Obj.register_class(Obj::C)
+      Obj.register_class(Obj::D1)
+      Obj.register_class(Obj::D2)
+      Obj.register_class(Obj::E)
+      Obj.register_class(Obj::F)
+      Obj.register_class(Obj::G)
       subject.connect
       Obj::Database.migrate([
           CreateA, CreateB, CreateC, CreateD1, CreateD2, CreateE, CreateF, CreateG, CreateA2
