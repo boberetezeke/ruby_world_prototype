@@ -331,7 +331,7 @@ describe Obj::Database do
 
         subject.save
 
-        a2 = subject.find_by(:a, {id: a.db_id})
+        a2 = subject.find_by(:a, {id: a})
 
         expect(a2.bs.to_a.size).to eq(1)
         expect(a2.bs.to_a.first.z).to eq(3)

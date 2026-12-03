@@ -122,7 +122,6 @@ class Obj::Database
 
   def add_obj(obj)
     if @database_adapter.add_obj(obj)
-      obj.a_guid
       if @git_base
         @git_base.update(obj.object_guid, git_attrs(obj))
       end
@@ -145,13 +144,19 @@ class Obj::Database
   end
 
   def git_attrs(obj)
-    obj.attrs.map do |k, v|
+    attrs = obj.attrs.map do |k, v|
       if k == :id
         [k, obj.db_guid.to_s]
       elsif k.to_s =~ /^(.*)_id$/
         [k, obj.send("#{$1}_guid").to_s]
+      elsif k.to_s =~ /^(.*)_guid$/
+        nil
+      else
+        [k, v]
       end
-    end.to_h
+    end.compact.to_h
+
+    attrs.merge(id: obj.db_guid.to_s)
   end
 
   def where_by(type_sym, finder_hash)

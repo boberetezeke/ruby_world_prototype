@@ -217,11 +217,22 @@ class Obj
         return false if obj.db_obj
 
         db_guid = new_db_guid
+        attrs = db_attrs(obj)
         obj.added_to_db(@database,
-                        db_obj: sequel_klass(obj).create(db_attrs(obj).merge(guid: db_guid.to_s)),
+                        db_obj: sequel_klass(obj).create(attrs.merge(guid: db_guid.to_s)),
                         db_guid: db_guid,
                         rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self))
+        update_foreign_keys(obj, attrs)
         true
+      end
+
+      def update_foreign_keys(obj, attrs)
+        attrs.map do |k, v|
+          if k.to_s =~ /^(.*)_guid$/
+            attr_name = "#{$1}_guid".to_sym
+            obj.send("#{attr_name}=", attrs[attr_name].to_s)
+          end
+        end
       end
 
       def rem_obj(obj)
@@ -292,7 +303,7 @@ class Obj
           rel_obj = obj.send(name)
           if rel_obj && !rel_obj.db_obj
             # this object is not yet in the database, so add it first
-            add_obj(rel_obj)
+            @database.add_obj(rel_obj)
           end
           k_and_vs.push([rel.foreign_key, rel_obj&.db_obj&.id])
           k_and_vs.push([rel.foreign_guid, rel_obj&.db_obj&.guid])
