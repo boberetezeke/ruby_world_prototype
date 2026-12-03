@@ -1,5 +1,5 @@
-def fin_budget(month: Time.now.month, year: Time.now.year, include_largest_charges: false)
-  charges_by_tags = by_tags(month, year: year, include_largest_charges: true)
+def fin_budget(month: Time.now.month, year: Time.now.year, include_largest_charges: false, credit_card_month: false)
+  charges_by_tags = by_tags(month, year: year, include_largest_charges: true, credit_card_month: credit_card_month)
 
   mnth_budget = month_budget(month, year)
   day_pct = (Time.now.day / Date.new(year, month, -1).day.to_f)
@@ -46,8 +46,8 @@ def fin_budget(month: Time.now.month, year: Time.now.year, include_largest_charg
   })
 end
 
-def fin_budget_report(month: Time.now.month, year: Time.now.year)
-  budget_data = fin_budget(month: month, year: year, include_largest_charges: true)
+def fin_budget_report(month: Time.now.month, year: Time.now.year, credit_card_month: false)
+  budget_data = fin_budget(month: month, year: year, include_largest_charges: true, credit_card_month: credit_card_month)
   lines = []
 
   lines << "# Budget Report for #{Date::MONTHNAMES[month]} #{year}"
@@ -79,14 +79,22 @@ def fin_budget_report(month: Time.now.month, year: Time.now.year)
   lines.join("\n")
 end
 
-def fin_update_budget_note(db, month: Time.now.month, year: Time.now.year)
-  budget_str = fin_budget_report(month: month, year: year)
-  if month == Time.now.month
-    title = "Current Budget"
+def fin_update_budget_note(db, month: Time.now.month, year: Time.now.year, credit_card_month: false)
+  budget_str = fin_budget_report(month: month, year: year, credit_card_month: credit_card_month)
+  if credit_card_month
+    if month == Time.now.month
+      title = "Current Credit Card Statement"
+    else
+      title = "#{month}/#{year} Credit Card Statement"
+    end
   else
-    title = "#{month}/#{year} Budget"
+    if month == Time.now.month
+      title = "Current Budget"
+    else
+      title = "#{month}/#{year} Budget"
+    end
   end
-  joplin_note = @db.joplin_notes.find_by(title: title)
+  joplin_note = db.joplin_notes.find_by(title: title)
   if joplin_note
     joplin_note.body = budget_str
     joplin_note.publish_only = true
@@ -95,7 +103,7 @@ def fin_update_budget_note(db, month: Time.now.month, year: Time.now.year)
     db.update_obj(joplin_note.note)
     puts "Note '#{title}' updated"
   else
-    joplin_folder = @db.joplin_folders.find_by(title: "Budgets")
+    joplin_folder = db.joplin_folders.find_by(title: "Budgets")
     joplin_note = Obj::JoplinNote.new(title, budget_str)
     note = Obj::Note.new(title, budget_str)
     joplin_note.note = note

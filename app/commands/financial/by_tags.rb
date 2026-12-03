@@ -34,8 +34,8 @@ def tags_by_months(months, year: Time.now.year, tags_to_include: [])
   tags_by_months
 end
 
-def by_tags(month, year: Time.now.year, include_largest_charges: false)
-  totals_for_charges(charges_for_month(month, year: year), include_largest_charges: include_largest_charges)
+def by_tags(month, year: Time.now.year, include_largest_charges: false, credit_card_month: false)
+  totals_for_charges(charges_for_month(month, year: year, credit_card_month: credit_card_month), include_largest_charges: include_largest_charges)
 end
 
 def by_statement(month, year: Time.now.year, include_largest_charges: false)
@@ -74,9 +74,17 @@ def largest_charges(charges, sum)
   end
 end
 
-def charges_for_month(month, year: Time.now.year)
+def charges_for_month(month, year: Time.now.year, credit_card_month: false)
+  if credit_card_month
+    end_date = Date.new(year, month, 9)
+    start_date = end_date.prev_month + 1
+  else
+    start_date = Date.new(year, month, 1)
+    end_date = Date.new(year, month, -1)
+  end
+
   @db.charges.all.select do |charge|
-    charge.posted_date.to_date >= Date.new(year, month, 1) && charge.posted_date.to_date < Date.new(year, month, -1)
+    charge.posted_date.to_date >= start_date && charge.posted_date.to_date <= end_date
   end
 end
 
