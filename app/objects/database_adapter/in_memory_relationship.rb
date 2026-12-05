@@ -8,11 +8,11 @@ class Obj::DatabaseAdapter::InMemoryRelationship
     id.nil? ? nil : @obj.class.objects[id]
   end
 
-  def belongs_to_assign(rel, rhs)
+  def belongs_to_assign(rel, rhs, track_changes: true)
     old_val = @obj.attrs[rel.foreign_key]
     new_val = rhs&.id
     foreign_key = rel.foreign_key
-    @obj.changes.add(Obj::Change.new(foreign_key, @obj.attrs[foreign_key], new_val))
+    @obj.changes.add(Obj::Change.new(foreign_key, @obj.attrs[foreign_key], new_val)) if track_changes
     @obj.attrs[rel.foreign_key] = new_val
     @obj.attrs[rel.foreign_type] = rhs.type_sym if rel.polymorphic && !rhs.nil?
     rel.inverse(@obj).index.update(old_val, new_val, @obj)

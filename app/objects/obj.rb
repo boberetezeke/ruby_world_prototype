@@ -15,7 +15,7 @@ load "#{path}/database_adapter/in_memory_relationship.rb"
 
 class Obj
   attr_reader :id, :type_sym, :attrs, :changes
-  attr_reader :db_obj, :db, :db_guid
+  attr_reader :db_obj, :db, :db_guid, :db_branch
 
   def self.new_blank_obj(type_sym)
     d = classes[type_sym].allocate
@@ -34,18 +34,19 @@ class Obj
     @changes.reset
   end
 
-  def added_to_db(db, db_obj: nil,  db_guid: nil, rel_adapter: nil)
-    added_to_or_loaded_from_db(db, db_obj: db_obj, db_guid: db_guid, rel_adapter: rel_adapter)
+  def added_to_db(db, db_obj: nil,  db_guid: nil, db_branch: nil, rel_adapter: nil)
+    added_to_or_loaded_from_db(db, db_obj: db_obj, db_guid: db_guid, db_branch: db_branch, rel_adapter: rel_adapter)
   end
 
-  def loaded_from_db(db, db_obj: nil,  db_guid: nil, rel_adapter: nil)
-    added_to_or_loaded_from_db(db, db_obj: db_obj, db_guid: db_guid, rel_adapter: rel_adapter)
+  def loaded_from_db(db, db_obj: nil,  db_guid: nil, db_branch: nil, rel_adapter: nil)
+    added_to_or_loaded_from_db(db, db_obj: db_obj, db_guid: db_guid, db_branch: db_branch, rel_adapter: rel_adapter)
   end
 
-  def added_to_or_loaded_from_db(db, db_obj: nil, db_guid: nil, rel_adapter: nil)
+  def added_to_or_loaded_from_db(db, db_obj: nil, db_guid: nil, db_branch: nil, rel_adapter: nil)
     @db = db
     @db_obj = db_obj
     @db_guid = db_guid
+    @db_branch = db_branch
     @changes.reset
     if rel_adapter
       rel_adapter.in_mem_adapter = Obj::DatabaseAdapter::InMemoryRelationship.new(self)
@@ -55,12 +56,11 @@ class Obj
     end
   end
 
-  def reset(type_sym, id, attrs, db_obj: nil, db_guid: nil, track_changes: true, rel_adapter: Obj::DatabaseAdapter::InMemoryRelationship.new(self))
+  def reset(type_sym, id, attrs, db_obj: nil, track_changes: true, rel_adapter: Obj::DatabaseAdapter::InMemoryRelationship.new(self))
     @rel_adapter = rel_adapter
     @type_sym = type_sym
     @id = id
     @db_obj = db_obj
-    @db_guid = db_guid
     @attrs = default_belongs_to_attrs.merge(attrs)
     @rel_cache = {}
     @changes = Obj::Changes.new
@@ -115,6 +115,10 @@ class Obj
 
   def belongs_to_rels
     self.class.relationships.select { |_, rel| rel.rel_type == :belongs_to }
+  end
+
+  def is_foreign_key?(sym)
+    belongs_to_rels.map{|_k, rel| rel.foreign_key}.include?(sym)
   end
 
   def self.defaults

@@ -156,6 +156,12 @@ class Obj
         true
       end
 
+      def changes_for_obj(obj)
+        @changes.select { |change| change[:obj] == obj }.map do |change|
+          change[:obj].changes.history
+        end.flatten
+      end
+
       def where_by(type_sym, finder_hash)
         objs_of_type = @objs[type_sym] || {}
         objs_of_type.values.select do |obj|

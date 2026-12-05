@@ -51,7 +51,7 @@ class Obj
         end
 
         def find_by(finder_hash)
-          puts "@type_sym: #{@type_sym}, finder_hash: #{finder_hash}"
+          # puts "@type_sym: #{@type_sym}, finder_hash: #{finder_hash}"
           @database.find_by(@type_sym, finder_hash)
         end
       end
@@ -115,7 +115,7 @@ class Obj
         db_context = self
         @db.create_table table_name do
           primary_key :id
-          string :guid
+          string :_guid
           string :_branch
           columns.each do |col_name, col_type|
             instance_eval("#{db_context.translate_column_type(col_type)} col_name#{db_context.translate_column_suffix_for_create_table(col_type)}")
@@ -219,8 +219,9 @@ class Obj
         db_guid = new_db_guid
         attrs = db_attrs(obj)
         obj.added_to_db(@database,
-                        db_obj: sequel_klass(obj).create(attrs.merge(guid: db_guid.to_s)),
+                        db_obj: sequel_klass(obj).create(attrs.merge(_guid: db_guid.to_s)),
                         db_guid: db_guid,
+                        db_branch: nil,
                         rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self))
         update_foreign_keys(obj, attrs)
         true
@@ -306,7 +307,7 @@ class Obj
             @database.add_obj(rel_obj)
           end
           k_and_vs.push([rel.foreign_key, rel_obj&.db_obj&.id])
-          k_and_vs.push([rel.foreign_guid, rel_obj&.db_obj&.guid])
+          k_and_vs.push([rel.foreign_guid, rel_obj&.db_obj&._guid])
           if rel_obj && rel.foreign_type
             k_and_vs.push([rel.foreign_type, rel_obj&.class.to_s])
           end
@@ -321,6 +322,7 @@ class Obj
 
       def belongs_to_relationships_from_type_sym(type_sym)
         klass = type_sym_to_class(type_sym)
+        return [] unless klass  # schema_migrations has no associated
         klass.relationships.select do |_name, relationship|
           relationship.rel_type == :belongs_to
         end
@@ -446,7 +448,7 @@ class Obj
       def wrap_obj(sequel_obj, type_sym)
         klass = type_sym_to_class(type_sym)
         obj = klass.allocate
-        attrs = sequel_obj.values.reject{|k,_| k == :id}
+        attrs = sequel_obj.values.reject{|k,_| k == :id || k == :_guid || k == :_branch}
         translate_polymorphic_values(klass, attrs)
         obj.reset(type_sym, SecureRandom.hex, attrs,
                   rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self),
@@ -454,6 +456,8 @@ class Obj
         obj.loaded_from_db(
           @database,
           db_obj: sequel_obj,
+          db_guid: sequel_obj[:_guid],
+          db_branch: sequel_obj[:_branch],
           rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self))
         obj
       end

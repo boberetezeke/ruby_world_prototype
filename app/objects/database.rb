@@ -49,7 +49,7 @@ class Obj::Database
     @tag_context = 'tag'
     @database_adapter_class = database_adapter_class
     @database_adapter = @database_adapter_class.load_or_reload(self, @database_adapter)
-    @git_base = GitBase::Database.new(git_path, 'bin')
+    @git_base = GitBase::Database.new(git_path, 'bin') if git_path
     @filename = filename
   end
 
@@ -72,7 +72,7 @@ class Obj::Database
     if @git_base
       changes = @git_base.history(object_guid: obj.object_guid).entries.map do |entry|
         entry.changes_summary.changes.map do |sym, change|
-          Obj::Change.new(sym, change.old_value, change.new_value)
+          Obj::Change.new(sym, change.old_value, change.new_value, time: entry.time, git_commit: entry.sha)
         end
       end.flatten
     end
@@ -126,6 +126,7 @@ class Obj::Database
         @git_base.update(obj.object_guid, git_attrs(obj))
       end
     end
+    obj
   end
 
   def rem_obj(obj)
@@ -145,11 +146,11 @@ class Obj::Database
 
   def git_attrs(obj)
     attrs = obj.attrs.map do |k, v|
-      if k == :id
-        [k, obj.db_guid.to_s]
-      elsif k.to_s =~ /^(.*)_id$/
+      if k.to_s =~ /^(.*)_id$/ && obj.is_foreign_key?(k)
         [k, obj.send("#{$1}_guid").to_s]
       elsif k.to_s =~ /^(.*)_guid$/
+        nil
+      elsif k == :_branch
         nil
       else
         [k, v]

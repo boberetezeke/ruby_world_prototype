@@ -8,12 +8,13 @@ describe Obj::JoplinStore do
   context 'db_type_all' do
     describe '#sync' do
       let(:db_test_filename) { 'test.sqlite3' }
-      let(:db) { Obj::Database.new(database_adapter_class: db_type_class, filename: db_test_filename) }
+      let(:db) { Obj::Database.new(database_adapter_class: db_type_class, filename: db_test_filename, git_path: 'test_git') }
       subject { described_class.new(db, status_proc: ->(msg) { }) }
 
       before do
         allow(Obj::Database).to receive(:database_adapter).and_return(Obj::DatabaseAdapter::SqliteDb)
         # allow(Obj::Database).to receive(:database_adapter).and_return(Obj::DatabaseAdapter::InMemoryDb)
+        Obj::Setup.obj_register_classes(db, Obj::Setup.classes)
         db.connect
         Obj::Database.migrate(Obj::Setup.migrations, db)
         Obj::Setup.register_classes(db, Obj::Setup.classes)

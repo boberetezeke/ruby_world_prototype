@@ -287,16 +287,22 @@ describe Obj::Database do
 
         subject.save
 
-        a2 = subject.find_by(:a, {id: a.db_id})
+        a2 = subject.find_by(:a, {id: a})
 
         expect(a2.x).to eq('1')
         history = a2.history
-        expect(history.size).to eq(2)
+        expect(history.size).to eq(3)
 
-        expect(history.changes[:x].old_value).to eq(nil)
-        expect(history.changes[:x].new_value).to eq(1)
-        expect(history.changes[:y].old_value).to eq(nil)
-        expect(history.changes[:y].new_value).to eq(2)
+        x_history = history.find{|h| h.sym == :x}
+        y_history = history.find{|h| h.sym == :y}
+        id_history = history.find{|h| h.sym == :id}
+
+        expect(x_history.old_value).to eq(nil)
+        expect(x_history.new_value).to eq(1)
+        expect(y_history.old_value).to eq(nil)
+        expect(y_history.new_value).to eq(2)
+        expect(id_history.old_value).to eq(nil)
+        expect(id_history.new_value).to eq(a2.db_guid)
         # puts "at end of 'saves only a'"
       end
 
@@ -312,7 +318,7 @@ describe Obj::Database do
 
         subject.save
 
-        a2 = subject.find_by(:a, {id: a.db_id})
+        a2 = subject.find_by(:a, {id: a})
 
         expect(a2.bs.to_a.size).to eq(1)
         expect(a2.bs.to_a.first.z).to eq(3)
@@ -362,7 +368,13 @@ describe Obj::Database do
         expect(b3.a).to eq(a)
 
         b_history = b3.history
-        expect(b_history.size).to eq(3)
+        expect(b_history.size).to eq(4)
+        expect(b_history[0..2].map(&:git_commit).uniq.size).to eq(1)
+        expect(b_history[0..2].map(&:sym)).to match_array([:z, :id, :a_id])
+        expect(b_history[3].git_commit).not_to eq(b_history[0].git_commit)
+        expect(b_history[3].sym).to eq(:z)
+        expect(b_history[3].old_value).to eq(3)
+        expect(b_history[3].new_value).to eq(4)
       end
 
       it 'creates a and b related, then updates b with a new a' do
@@ -377,14 +389,14 @@ describe Obj::Database do
 
         subject.save
 
-        b2 = subject.find_by(:b, {id: b.db_id})
+        b2 = subject.find_by(:b, {id: b})
         expect(b2.a).to eq(a)
 
         a2 = Obj::A.new(4,5)
         b2.a  = a2
         b2.save
 
-        b3 = subject.find_by(:b, {id: b.db_id})
+        b3 = subject.find_by(:b, {id: b})
         expect(b3.a).to eq(a2)
       end
 
@@ -401,14 +413,14 @@ describe Obj::Database do
 
         subject.save
 
-        b2 = subject.find_by(:b, {id: b.db_id})
+        b2 = subject.find_by(:b, {id: b})
         expect(b2.a).to eq(a)
 
         a2 = Obj::A.new(4,5)
         b2.a  = a2
         b2.save
 
-        b3 = subject.find_by(:b, {id: b.db_id})
+        b3 = subject.find_by(:b, {id: b})
         expect(b3.a).to eq(a2)
       end
 
@@ -425,9 +437,9 @@ describe Obj::Database do
 
         subject.save
 
-        e2 = subject.find_by(:e, {id: e.db_id})
-        f2 = subject.find_by(:f, {id: f.db_id})
-        g2 = subject.find_by(:g, {id: g.db_id})
+        e2 = subject.find_by(:e, {id: e})
+        f2 = subject.find_by(:f, {id: f})
+        g2 = subject.find_by(:g, {id: g})
 
         expect(e2.fs).to eq([f2])
         expect(g2.fs).to eq([f2])
