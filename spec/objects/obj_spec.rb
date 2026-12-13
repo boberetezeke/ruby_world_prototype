@@ -2,8 +2,19 @@ require_relative '../../app/objects/obj'
 require_relative '../../app/objects/obj/id'
 require_relative '../../app/objects/obj/change'
 require_relative '../../app/objects/obj/changes'
+require_relative '../../app/objects/obj/class_graph'
 
+# Class graph
+#
+# A -----< B -----< C >===== D1
+#                   \ >===== D2
+#
+# E -----< F >----- G
+#
+# I -----< J -----< K
+#
 class A < Obj
+  type_sym :a
   has_many :bs, :b, :a_id, inverse_of: :a
   def initialize(x, y)
     super(:a, {x: x, y: y})
@@ -12,6 +23,7 @@ end
 
 # Tag
 class B < Obj
+  type_sym :b
   belongs_to :a, :a_id, inverse_of: :bs
   has_many :cs, :c,  :b_id, inverse_of: :b
   has_many :ds, nil, nil, through: :cs, through_next: :dable
@@ -22,8 +34,10 @@ end
 
 # Tagging
 class C < Obj
+  type_sym :c
   belongs_to :b, :b_id, inverse_of: :cs
-  belongs_to :dable, :dable_id, polymorphic: true, inverse_of: :cs
+  belongs_to :dable, :dable_id, polymorphic: true, inverse_of: :cs,
+             poly_classes: [:d1, :d2]
   def initialize(x)
     super(:c, {x: x})
   end
@@ -31,6 +45,7 @@ end
 
 # Taggable #1
 class D1 < Obj
+  type_sym :d1
   has_many :cs, :c, :dable_id, as: :dable
   has_many :bs, :b, nil, through: :cs,
            through_next: :b, through_back: :dable, through_type_sym: :c
@@ -41,6 +56,7 @@ end
 
 # Taggable #2
 class D2 < Obj
+  type_sym :d2
   has_many :cs, :c, :dable_id, as: :dable
   has_many :bs, :b, nil, through: :cs,
            through_next: :b, through_back: :dable, through_type_sym: :c
@@ -50,6 +66,7 @@ class D2 < Obj
 end
 
 class E < Obj
+  type_sym :e
   has_many :fs, :f, :e_id, inverse_of: :e
   has_many :gs, nil, nil, through: :fs, through_next: :g
 
@@ -59,6 +76,7 @@ class E < Obj
 end
 
 class F < Obj
+  type_sym :f
   belongs_to :e, :e_id, inverse_of: :fs
   belongs_to :g, :g_id, inverse_of: :fs
 
@@ -68,6 +86,7 @@ class F < Obj
 end
 
 class G < Obj
+  type_sym :g
   has_many :fs, :f, :g_id, inverse_of: :g
 
   def initialize(g)
@@ -76,6 +95,7 @@ class G < Obj
 end
 
 class I < Obj
+  type_sym :i
   has_many :js, :j, :i_id, inverse_of: :i
   has_many :ks, nil, nil, through: :js, through_next: :ks
 
@@ -85,6 +105,7 @@ class I < Obj
 end
 
 class J < Obj
+  type_sym :j
   has_many :ks, :k, :j_id, inverse_of: :j
   belongs_to :i, :i_id, inverse_of: :js
 
@@ -94,6 +115,7 @@ class J < Obj
 end
 
 class K < Obj
+  type_sym :k
   belongs_to :j, :j_id, inverse_of: :ks
 
   def initialize(k)
@@ -430,6 +452,33 @@ describe Obj do
           ks = i.ks
           expect(ks).to eq([k])
         end
+      end
+    end
+
+    context 'Obj::ClassGraph' do
+      before do
+        Obj.register_class(A)
+        Obj.register_class(B)
+        Obj.register_class(C)
+        Obj.register_class(D1)
+        Obj.register_class(D2)
+        Obj.register_class(E)
+        Obj.register_class(F)
+        Obj.register_class(G)
+        Obj.register_class(I)
+        Obj.register_class(J)
+        Obj.register_class(K)
+      end
+
+      it 'returns the correct class graph' do
+        class_graph = Obj::ClassGraph.new
+        expect(class_graph.independent_classes).to match_array([A, D1, D2, E, G, I])
+      end
+
+      it 'can process all nodes from independent to dependent' do
+        class_graph = Obj::ClassGraph.new
+        #                                             [A, D1, D2, E, G, I, B, F, J, C, K]
+        expect(class_graph.in_dependency_order).to eq([A, D1, D2, E, G, I, B, C, F, J, K])
       end
     end
   end

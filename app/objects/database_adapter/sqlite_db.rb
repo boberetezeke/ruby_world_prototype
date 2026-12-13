@@ -99,6 +99,18 @@ class Obj
         @class_to_type_sym = {}
       end
 
+      def git_base_exists?(path)
+        @database.database_adapter.db[:git_bases].where(path: path).count > 0
+      end
+
+      def new_git_base(path)
+        @database.database_adapter.db.execute("INSERT INTO git_bases (path, branch) VALUES ('#{path}', 'main')")
+      end
+
+      def update_git_base(path, branch)
+        @database.database_adapter.db.execute("UPDATE git_bases SET branch='#{branch}' WHERE path='#{path}'")
+      end
+
       def info
         @db[:credit_card].to_a.each do |credit_card|
           puts "credit_card: #{credit_card}"
@@ -116,6 +128,7 @@ class Obj
         @db.create_table table_name do
           primary_key :id
           string :_guid
+          string :_git_repo
           string :_branch
           columns.each do |col_name, col_type|
             instance_eval("#{db_context.translate_column_type(col_type)} col_name#{db_context.translate_column_suffix_for_create_table(col_type)}")
@@ -219,12 +232,21 @@ class Obj
         db_guid = new_db_guid
         attrs = db_attrs(obj)
         obj.added_to_db(@database,
-                        db_obj: sequel_klass(obj).create(attrs.merge(_guid: db_guid.to_s)),
+                        db_obj: sequel_klass(obj).create(attrs.merge(git_attrs(obj, db_guid))),
                         db_guid: db_guid,
-                        db_branch: nil,
+                        db_git_repo: obj.db_git_repo,
+                        db_branch: obj.db_branch,
                         rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self))
         update_foreign_keys(obj, attrs)
         true
+      end
+
+      def git_attrs(obj, db_guid)
+        {
+          _guid: db_guid.to_s,
+          _git_repo: obj.db_git_repo,
+          _branch: obj.db_branch
+        }
       end
 
       def update_foreign_keys(obj, attrs)
@@ -328,17 +350,17 @@ class Obj
         end
       end
 
-      def where_by(type_sym, finder_hash)
+      def where_by(type_sym, finder_hash, git_attrs)
         klass = @type_sym_to_sequel_class[type_sym]
-        db_objs = klass.where(convert_finder_hash(type_sym, finder_hash))
+        db_objs = klass.where(convert_finder_hash(type_sym, finder_hash, git_attrs))
         db_objs.map { |db_obj| wrap_obj(db_obj, type_sym) }
       end
 
-      def find_by(type_sym, finder_hash)
-        where_by(type_sym, finder_hash).first
+      def find_by(type_sym, finder_hash, git_attrs)
+        where_by(type_sym, finder_hash, git_attrs).first
       end
 
-      def convert_finder_hash(type_sym, finder_hash)
+      def convert_finder_hash(type_sym, finder_hash, git_attrs)
         klass = type_sym_to_class(type_sym)
         fh = Hash[
           finder_hash.map do |k,v|
@@ -352,8 +374,21 @@ class Obj
               [k, v]
             end
           end
-        ]
+        ].merge(convert_git_attrs(git_attrs))
         fh
+      end
+
+      def convert_git_attrs(git_attrs)
+        git_attrs.map do |k, v|
+          case k
+          when :git_repo
+            [:_git_repo, v]
+          when :branch
+            [:_branch, v]
+          else
+            [k, v]
+          end
+        end.to_h
       end
 
       def connect
@@ -448,7 +483,7 @@ class Obj
       def wrap_obj(sequel_obj, type_sym)
         klass = type_sym_to_class(type_sym)
         obj = klass.allocate
-        attrs = sequel_obj.values.reject{|k,_| k == :id || k == :_guid || k == :_branch}
+        attrs = sequel_obj.values.reject{|k,_| k == :id || k == :_guid || k == :_git_repo || k == :_branch}
         translate_polymorphic_values(klass, attrs)
         obj.reset(type_sym, SecureRandom.hex, attrs,
                   rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self),
@@ -457,6 +492,7 @@ class Obj
           @database,
           db_obj: sequel_obj,
           db_guid: sequel_obj[:_guid],
+          db_git_repo: sequel_obj[:_git_repo],
           db_branch: sequel_obj[:_branch],
           rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self))
         obj

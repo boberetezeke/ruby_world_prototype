@@ -15,7 +15,7 @@ load "#{path}/database_adapter/in_memory_relationship.rb"
 
 class Obj
   attr_reader :id, :type_sym, :attrs, :changes
-  attr_reader :db_obj, :db, :db_guid, :db_branch
+  attr_reader :db_obj, :db, :db_guid, :db_git_repo, :db_branch
 
   def self.new_blank_obj(type_sym)
     d = classes[type_sym].allocate
@@ -30,22 +30,28 @@ class Obj
     @db_obj&.id
   end
 
+  def set_git_info(git_repo, branch)
+    @db_git_repo = git_repo
+    @db_branch = branch
+  end
+
   def updated_in_db(db)
     @changes.reset
   end
 
-  def added_to_db(db, db_obj: nil,  db_guid: nil, db_branch: nil, rel_adapter: nil)
+  def added_to_db(db, db_obj: nil,  db_guid: nil, db_git_repo: nil, db_branch: nil, rel_adapter: nil)
     added_to_or_loaded_from_db(db, db_obj: db_obj, db_guid: db_guid, db_branch: db_branch, rel_adapter: rel_adapter)
   end
 
-  def loaded_from_db(db, db_obj: nil,  db_guid: nil, db_branch: nil, rel_adapter: nil)
-    added_to_or_loaded_from_db(db, db_obj: db_obj, db_guid: db_guid, db_branch: db_branch, rel_adapter: rel_adapter)
+  def loaded_from_db(db, db_obj: nil,  db_guid: nil, db_git_repo: nil, db_branch: nil, rel_adapter: nil)
+    added_to_or_loaded_from_db(db, db_obj: db_obj, db_guid: db_guid, db_git_repo: db_git_repo, db_branch: db_branch, rel_adapter: rel_adapter)
   end
 
-  def added_to_or_loaded_from_db(db, db_obj: nil, db_guid: nil, db_branch: nil, rel_adapter: nil)
+  def added_to_or_loaded_from_db(db, db_obj: nil, db_guid: nil, db_git_repo: nil, db_branch: nil, rel_adapter: nil)
     @db = db
     @db_obj = db_obj
     @db_guid = db_guid
+    @db_git_repo = db_git_repo
     @db_branch = db_branch
     @changes.reset
     if rel_adapter
@@ -95,7 +101,7 @@ class Obj
   end
 
   def object_guid
-    GitBase::ObjectGuid.new(self.class, self.type_sym, self.db_id)
+    GitBase::ObjectGuid.new(self.class, self.type_sym, self.db_guid)
   end
 
   def dup

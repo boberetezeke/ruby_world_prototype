@@ -1,7 +1,7 @@
 require 'git_base'
 
 class Obj::Database
-  attr_accessor :tag_context, :database_adapter, :database_adapter_class
+  attr_accessor :tag_context, :database_adapter, :database_adapter_class, :git_base
 
   def self.database_adapter
     Obj::DatabaseAdapter::InMemoryDb
@@ -49,7 +49,12 @@ class Obj::Database
     @tag_context = 'tag'
     @database_adapter_class = database_adapter_class
     @database_adapter = @database_adapter_class.load_or_reload(self, @database_adapter)
-    @git_base = GitBase::Database.new(git_path, 'bin') if git_path
+    if git_path
+      @git_base = GitBase::Database.new(git_path, 'bin') do |git_base|
+        git_base.write_empty_commit
+        git_base.tag('last-sync')
+      end
+    end
     @filename = filename
   end
 
@@ -104,6 +109,24 @@ class Obj::Database
     @database_adapter.remove_column(*args)
   end
 
+  def git_clone(path)
+    unless git_base_exists?(path)
+      if @git_base.clone(path, 'bin')
+        @database_adapter.new_git_base(path)
+        @git_base.tag('last-sync')
+      else
+        raise "Failed to clone git repository at #{path}"
+      end
+    end
+  end
+
+  def switch_to_git_base(git_base)
+    @git_base = git_base
+    @git_base.history(since: 'last-sync').entries.reverse.each do |entry|
+      puts "entry: #{entry}"
+    end
+  end
+
   def tag_context
     @tag_context
   end
@@ -121,6 +144,7 @@ class Obj::Database
   end
 
   def add_obj(obj)
+    obj.set_git_info(@git_base.base_directory, @git_base.branch_name) if @git_base
     if @database_adapter.add_obj(obj)
       if @git_base
         @git_base.update(obj.object_guid, git_attrs(obj))
@@ -160,12 +184,23 @@ class Obj::Database
     attrs.merge(id: obj.db_guid.to_s)
   end
 
-  def where_by(type_sym, finder_hash)
-    @database_adapter.where_by(type_sym, finder_hash)
+  def where_by(type_sym, finder_hash, git_attrs: nil)
+    @database_adapter.where_by(type_sym, finder_hash, git_attrs || current_git_attrs)
   end
 
-  def find_by(type_sym, finder_hash)
-    @database_adapter.find_by(type_sym, finder_hash)
+  def find_by(type_sym, finder_hash, git_attrs: nil)
+    @database_adapter.find_by(type_sym, finder_hash, git_attrs || current_git_attrs)
+  end
+
+  def current_git_attrs
+    if @git_base
+      {
+        git_repo: @git_base.base_directory,
+        branch: @git_base.branch_name
+      }
+    else
+      {}
+    end
   end
 
   def inspect

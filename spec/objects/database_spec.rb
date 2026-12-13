@@ -253,6 +253,7 @@ describe Obj::Database do
         CreateA, CreateB, CreateC, CreateD1, CreateD2, CreateE, CreateF, CreateG, CreateA2
       ], subject)
       system("rm -rf test_git")
+      system("rm -rf test_git_clone")
     end
 
     #
@@ -279,6 +280,30 @@ describe Obj::Database do
         subject.register_class(Obj::E)
         subject.register_class(Obj::F)
         subject.register_class(Obj::G)
+      end
+
+      it 'saves only a on the main branch and then switches to another branch' do
+        a = Obj::A.new(1,2)
+        subject.add_obj(a)
+        a = Obj::A.new(3,4)
+        subject.add_obj(a)
+
+        a.x = 5
+        subject.update_obj(a)
+
+        subject.save
+
+        a2 = subject.find_by(:a, {id: a})
+        expect(a2.db_guid).not_to be_empty
+        expect(a2.db_git_repo).to eq(File.expand_path('test_git'))
+        expect(a2.db_branch).to eq('main')
+
+        git_base_clone = subject.git_base.clone('test_git_clone', 'bin')
+        subject.switch_to_git_base(git_base_clone)
+
+        a2 = subject.find_by(:a, {id: a})
+        expect(a2.db_git_repo).to eq(File.expand_path('test_git_clone'))
+        expect(a2.db_branch).to eq('main')
       end
 
       it 'saves only a' do

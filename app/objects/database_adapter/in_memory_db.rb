@@ -75,9 +75,22 @@ class Obj
         @classes = {}
         @migrations_applied = []
         @changes = []
+        @git_bases = {}
       end
 
       def register_class(obj_class)
+      end
+
+      def git_base_exists?(path)
+        @git_bases[path]
+      end
+
+      def new_git_base(path)
+        @git_bases[path] = 'main'
+      end
+
+      def update_git_base(path, branch)
+        @git_bases[path] = branch
       end
 
       def unsaved?
