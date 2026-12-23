@@ -23,6 +23,11 @@ end
 describe Obj::DatabaseAdapter::InMemoryDb do
   subject { Obj::Database.new(database_adapter_class: described_class) }
 
+  before do
+    Obj.register_class(A)
+    Obj.register_class(B)
+  end
+
   describe '#serialize' do
     it 'writes the database to disk' do
       hash = subject.serialize
@@ -77,7 +82,7 @@ describe Obj::DatabaseAdapter::InMemoryDb do
       database.add_obj(A.new(1,2))
       database.write
       a_obj = database.objs[:a].values.first
-      a_obj.x = 1
+      a_obj.x = 3
       a_obj.save
       expect(database.unsaved?).to be_truthy
       database.write

@@ -1,4 +1,5 @@
 require_relative '../../app/objects/obj'
+require_relative '../../app/objects/obj/id'
 require_relative '../../app/objects/obj/changes'
 require_relative '../../app/objects/obj/change'
 require_relative '../../app/objects/database'
@@ -179,15 +180,15 @@ class CreateA2
 end
 
 describe Obj::Database do
-  subject {
-    Obj::Database.new(database_adapter_class: database_adapter_class)
-  }
-
   context 'when using in memory database' do
+    subject {
+      Obj::Database.new(database_adapter_class: database_adapter_class, git_path: 'test_git')
+    }
+
     let(:database_adapter_class) { Obj::DatabaseAdapter::InMemoryDb }
 
     context 'when loading after save' do
-      let(:database) { described_class.load_or_reload(nil, database_filename: 'test_db.yml') }
+      let(:database) { described_class.load_or_reload(nil, database_filename: 'test_db.yml', git_path: 'test_git') }
       before do
         a = Obj::A.new(1,2)
         b = Obj::B.new(3)
@@ -226,9 +227,21 @@ describe Obj::Database do
   end
 
   context 'when using in sqlite database' do
+    subject {
+      Obj::Database.new(database_adapter_class: database_adapter_class, filename: 'test.sqlite3', git_path: 'test_git')
+    }
+
     let(:database_adapter_class) { Obj::DatabaseAdapter::SqliteDb }
     before do
       # allow(Obj::Database).to receive(:database_adapter).and_return(Obj::DatabaseAdapter::SqliteDb)
+      Obj.register_class(Obj::A)
+      Obj.register_class(Obj::B)
+      Obj.register_class(Obj::C)
+      Obj.register_class(Obj::D1)
+      Obj.register_class(Obj::D2)
+      Obj.register_class(Obj::E)
+      Obj.register_class(Obj::F)
+      Obj.register_class(Obj::G)
       subject.connect
       Obj::Database.migrate([
           CreateA, CreateB, CreateC, CreateD1, CreateD2, CreateE, CreateF, CreateG, CreateA2
@@ -239,6 +252,8 @@ describe Obj::Database do
       Obj::Database.rollback([
         CreateA, CreateB, CreateC, CreateD1, CreateD2, CreateE, CreateF, CreateG, CreateA2
       ], subject)
+      system("rm -rf test_git")
+      system("rm -rf test_git_clone")
     end
 
     #
@@ -267,15 +282,52 @@ describe Obj::Database do
         subject.register_class(Obj::G)
       end
 
+      it 'saves only a on the main branch and then switches to another branch' do
+        a = Obj::A.new(1,2)
+        subject.add_obj(a)
+        a = Obj::A.new(3,4)
+        subject.add_obj(a)
+
+        a.x = 5
+        subject.update_obj(a)
+
+        subject.save
+
+        a2 = subject.find_by(:a, {id: a})
+        expect(a2.db_guid).not_to be_empty
+        expect(a2.db_git_repo).to eq(File.expand_path('test_git'))
+        expect(a2.db_branch).to eq('main')
+
+        git_base_clone = subject.git_base.clone('test_git_clone', 'bin')
+        subject.switch_to_git_base(git_base_clone)
+
+        a2 = subject.find_by(:a, {id: a})
+        expect(a2.db_git_repo).to eq(File.expand_path('test_git_clone'))
+        expect(a2.db_branch).to eq('main')
+      end
+
       it 'saves only a' do
         a = Obj::A.new(1,2)
         subject.add_obj(a)
 
         subject.save
 
-        a2 = subject.find_by(:a, {id: a.db_id})
+        a2 = subject.find_by(:a, {id: a})
 
         expect(a2.x).to eq('1')
+        history = a2.history
+        expect(history.size).to eq(3)
+
+        x_history = history.find{|h| h.sym == :x}
+        y_history = history.find{|h| h.sym == :y}
+        id_history = history.find{|h| h.sym == :id}
+
+        expect(x_history.old_value).to eq(nil)
+        expect(x_history.new_value).to eq(1)
+        expect(y_history.old_value).to eq(nil)
+        expect(y_history.new_value).to eq(2)
+        expect(id_history.old_value).to eq(nil)
+        expect(id_history.new_value).to eq(a2.db_guid)
         # puts "at end of 'saves only a'"
       end
 
@@ -291,7 +343,7 @@ describe Obj::Database do
 
         subject.save
 
-        a2 = subject.find_by(:a, {id: a.db_id})
+        a2 = subject.find_by(:a, {id: a})
 
         expect(a2.bs.to_a.size).to eq(1)
         expect(a2.bs.to_a.first.z).to eq(3)
@@ -310,7 +362,7 @@ describe Obj::Database do
 
         subject.save
 
-        a2 = subject.find_by(:a, {id: a.db_id})
+        a2 = subject.find_by(:a, {id: a})
 
         expect(a2.bs.to_a.size).to eq(1)
         expect(a2.bs.to_a.first.z).to eq(3)
@@ -329,14 +381,25 @@ describe Obj::Database do
 
         subject.save
 
-        b2 = subject.find_by(:b, {id: b.db_id})
+        b2 = subject.find_by(:b, {id: b})
         expect(b2.a).to eq(a)
+
+        b_history = b2.history
 
         b2.z = 4
         b2.save
 
-        b3 = subject.find_by(:b, {id: b.db_id})
+        b3 = subject.find_by(:b, {id: b})
         expect(b3.a).to eq(a)
+
+        b_history = b3.history
+        expect(b_history.size).to eq(4)
+        expect(b_history[0..2].map(&:git_commit).uniq.size).to eq(1)
+        expect(b_history[0..2].map(&:sym)).to match_array([:z, :id, :a_id])
+        expect(b_history[3].git_commit).not_to eq(b_history[0].git_commit)
+        expect(b_history[3].sym).to eq(:z)
+        expect(b_history[3].old_value).to eq(3)
+        expect(b_history[3].new_value).to eq(4)
       end
 
       it 'creates a and b related, then updates b with a new a' do
@@ -351,14 +414,14 @@ describe Obj::Database do
 
         subject.save
 
-        b2 = subject.find_by(:b, {id: b.db_id})
+        b2 = subject.find_by(:b, {id: b})
         expect(b2.a).to eq(a)
 
         a2 = Obj::A.new(4,5)
         b2.a  = a2
         b2.save
 
-        b3 = subject.find_by(:b, {id: b.db_id})
+        b3 = subject.find_by(:b, {id: b})
         expect(b3.a).to eq(a2)
       end
 
@@ -369,20 +432,20 @@ describe Obj::Database do
 
         subject.add_obj(a)
 
-        b.a_id = a.db_id
+        b.a = a
 
         subject.add_obj(b)
 
         subject.save
 
-        b2 = subject.find_by(:b, {id: b.db_id})
+        b2 = subject.find_by(:b, {id: b})
         expect(b2.a).to eq(a)
 
         a2 = Obj::A.new(4,5)
         b2.a  = a2
         b2.save
 
-        b3 = subject.find_by(:b, {id: b.db_id})
+        b3 = subject.find_by(:b, {id: b})
         expect(b3.a).to eq(a2)
       end
 
@@ -399,9 +462,9 @@ describe Obj::Database do
 
         subject.save
 
-        e2 = subject.find_by(:e, {id: e.db_id})
-        f2 = subject.find_by(:f, {id: f.db_id})
-        g2 = subject.find_by(:g, {id: g.db_id})
+        e2 = subject.find_by(:e, {id: e})
+        f2 = subject.find_by(:f, {id: f})
+        g2 = subject.find_by(:g, {id: g})
 
         expect(e2.fs).to eq([f2])
         expect(g2.fs).to eq([f2])

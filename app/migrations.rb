@@ -24,6 +24,10 @@ class Obj
       ]
     end
 
+    def self.obj_register_classes(db, classes)
+      classes.each {|klass| Obj.register_class(klass) }
+    end
+
     def self.register_classes(db, classes)
       classes.each {|klass| db.register_class(klass) }
     end

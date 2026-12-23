@@ -9,7 +9,7 @@ class Obj::DatabaseAdapter::SqliteRelationship
     if use_cache && !@obj.rel_cached?(rel)
       @obj.cache_rel(rel)
       obj = @sequel_adapter.belongs_to_read(@obj, rel)
-      @in_mem_adapter.belongs_to_assign(rel, obj)
+      @in_mem_adapter.belongs_to_assign(rel, obj, track_changes: false)
     end
 
     @in_mem_adapter.belongs_to_read(rel)

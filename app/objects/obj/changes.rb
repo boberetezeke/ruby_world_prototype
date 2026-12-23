@@ -1,9 +1,20 @@
 class Obj::Changes
+  attr_reader :changes, :history
   def initialize
+    reset
+  end
+
+  def reset
     @changes = {}
+    @history = []
+  end
+
+  def size
+    @changes.size
   end
 
   def add(change)
+    @history << change
     return if change.old_value == change.new_value
 
     last_change = @changes[change.sym]
@@ -30,5 +41,9 @@ class Obj::Changes
     return false unless other.is_a?(self.class)
 
     @changes.to_a.all?{ |k, v| other.for_sym(k) == v}
+  end
+
+  def to_s
+    @changes.map{ |k, v| "#{k}: #{v.old_value} -> #{v.new_value}" }.join(", ")
   end
 end

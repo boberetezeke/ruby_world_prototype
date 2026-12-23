@@ -4,17 +4,19 @@ require_relative '../support/database_support'
 
 require 'yaml'
 
+# To run in debugger, unocomment lines marked with "debugger"
 describe Obj::BankOfAmericaStore do
-  # let(:db_type_class) { Obj::DatabaseAdapter::SqliteDb }
-  db_type_all do
+  let(:db_type_class) { Obj::DatabaseAdapter::SqliteDb } # debugger
+  context 'db_type_all' do # debugger - change to context 'db_type_all'
     describe '#sync' do
-      # let(:db_test_filename) { 'test.sqlite3' }
-      let(:db) { Obj::Database.new(database_adapter_class: db_type_class, filename: db_test_filename) }
+      let(:db_test_filename) { 'test.sqlite3' } # debugger
+      let(:db) { Obj::Database.new(database_adapter_class: db_type_class, filename: db_test_filename, git_path: 'test_git') }
       subject { Obj::BankOfAmericaStore.new(db, 'spec/fixtures', status_proc: ->(msg) { }) }
 
       before do
-        # allow(Obj::Database).to receive(:database_adapter).and_return(Obj::DatabaseAdapter::SqliteDb)
-        # allow(Obj::Database).to receive(:database_adapter).and_return(Obj::DatabaseAdapter::InMemoryDb)
+        allow(Obj::Database).to receive(:database_adapter).and_return(Obj::DatabaseAdapter::SqliteDb) # debugger - sqlite
+        # allow(Obj::Database).to receive(:database_adapter).and_return(Obj::DatabaseAdapter::InMemoryDb) # debugger - in memory
+        Obj::Setup.obj_register_classes(db, Obj::Setup.classes)
         db.connect
         Obj::Database.migrate(Obj::Setup.migrations, db)
         Obj::Setup.register_classes(db, Obj::Setup.classes)
@@ -24,7 +26,6 @@ describe Obj::BankOfAmericaStore do
             [['bob', 'expenses'],         /kindle/i]
           ]
         )
-
 
         db.add_obj(Obj::Tag.new('bob'))
         db.add_obj(Obj::Tag.new('expenses'))

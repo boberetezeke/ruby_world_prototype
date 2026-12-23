@@ -51,7 +51,7 @@ class Obj
         end
 
         def find_by(finder_hash)
-          puts "@type_sym: #{@type_sym}, finder_hash: #{finder_hash}"
+          # puts "@type_sym: #{@type_sym}, finder_hash: #{finder_hash}"
           @database.find_by(@type_sym, finder_hash)
         end
       end
@@ -99,6 +99,18 @@ class Obj
         @class_to_type_sym = {}
       end
 
+      def git_base_exists?(path)
+        @database.database_adapter.db[:git_bases].where(path: path).count > 0
+      end
+
+      def new_git_base(path)
+        @database.database_adapter.db.execute("INSERT INTO git_bases (path, branch) VALUES ('#{path}', 'main')")
+      end
+
+      def update_git_base(path, branch)
+        @database.database_adapter.db.execute("UPDATE git_bases SET branch='#{branch}' WHERE path='#{path}'")
+      end
+
       def info
         @db[:credit_card].to_a.each do |credit_card|
           puts "credit_card: #{credit_card}"
@@ -115,8 +127,14 @@ class Obj
         db_context = self
         @db.create_table table_name do
           primary_key :id
+          string :_guid
+          string :_git_repo
+          string :_branch
           columns.each do |col_name, col_type|
             instance_eval("#{db_context.translate_column_type(col_type)} col_name#{db_context.translate_column_suffix_for_create_table(col_type)}")
+          end
+          db_context.belongs_to_relationships_from_type_sym(table_name).each do |name, rel|
+            instance_eval("String :#{rel.foreign_guid}")
           end
         end
       end
@@ -209,12 +227,35 @@ class Obj
 
       def add_obj(obj)
         # return if already in database
-        return if obj.db_obj
+        return false if obj.db_obj
 
+        db_guid = new_db_guid
+        attrs = db_attrs(obj)
         obj.added_to_db(@database,
-                        db_obj: sequel_klass(obj).create(db_attrs(obj)),
+                        db_obj: sequel_klass(obj).create(attrs.merge(git_attrs(obj, db_guid))),
+                        db_guid: db_guid,
+                        db_git_repo: obj.db_git_repo,
+                        db_branch: obj.db_branch,
                         rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self))
-        obj
+        update_foreign_keys(obj, attrs)
+        true
+      end
+
+      def git_attrs(obj, db_guid)
+        {
+          _guid: db_guid.to_s,
+          _git_repo: obj.db_git_repo,
+          _branch: obj.db_branch
+        }
+      end
+
+      def update_foreign_keys(obj, attrs)
+        attrs.map do |k, v|
+          if k.to_s =~ /^(.*)_guid$/
+            attr_name = "#{$1}_guid".to_sym
+            obj.send("#{attr_name}=", attrs[attr_name].to_s)
+          end
+        end
       end
 
       def rem_obj(obj)
@@ -223,6 +264,8 @@ class Obj
 
       def update_obj(obj)
         obj.db_obj.update(db_attrs(obj))
+        obj.updated_in_db(self)
+        true
       end
 
 
@@ -263,6 +306,10 @@ class Obj
           relationship_attrs(obj, belongs_to_rels))
       end
 
+      def new_db_guid
+        Obj::Id.new(id_type: :in_db)
+      end
+
       def non_relationship_attrs(obj, belongs_to_rels)
         belongs_to_keys = belongs_to_rels.map{ |_,rel| rel.foreign_key }
         belongs_to_types = belongs_to_rels.map{ |_,rel| rel.foreign_type }.compact
@@ -278,9 +325,11 @@ class Obj
         belongs_to_rels.each do |name, rel|
           rel_obj = obj.send(name)
           if rel_obj && !rel_obj.db_obj
-            add_obj(rel_obj)
+            # this object is not yet in the database, so add it first
+            @database.add_obj(rel_obj)
           end
           k_and_vs.push([rel.foreign_key, rel_obj&.db_obj&.id])
+          k_and_vs.push([rel.foreign_guid, rel_obj&.db_obj&._guid])
           if rel_obj && rel.foreign_type
             k_and_vs.push([rel.foreign_type, rel_obj&.class.to_s])
           end
@@ -290,36 +339,56 @@ class Obj
       end
 
       def belongs_to_relationships(obj)
-        klass = type_sym_to_class(obj.type_sym)
+        belongs_to_relationships_from_type_sym(obj.type_sym)
+      end
+
+      def belongs_to_relationships_from_type_sym(type_sym)
+        klass = type_sym_to_class(type_sym)
+        return [] unless klass  # schema_migrations has no associated
         klass.relationships.select do |_name, relationship|
           relationship.rel_type == :belongs_to
         end
       end
 
-      def where_by(type_sym, finder_hash)
+      def where_by(type_sym, finder_hash, git_attrs)
         klass = @type_sym_to_sequel_class[type_sym]
-        db_objs = klass.where(convert_finder_hash(type_sym, finder_hash))
+        db_objs = klass.where(convert_finder_hash(type_sym, finder_hash, git_attrs))
         db_objs.map { |db_obj| wrap_obj(db_obj, type_sym) }
       end
 
-      def find_by(type_sym, finder_hash)
-        where_by(type_sym, finder_hash).first
+      def find_by(type_sym, finder_hash, git_attrs)
+        where_by(type_sym, finder_hash, git_attrs).first
       end
 
-      def convert_finder_hash(type_sym, finder_hash)
+      def convert_finder_hash(type_sym, finder_hash, git_attrs)
         klass = type_sym_to_class(type_sym)
         fh = Hash[
           finder_hash.map do |k,v|
             if klass.relationships[k]
               [klass.relationships[k].foreign_key, v.db_obj.id]
+            elsif k == :id
+              [k, v.db_id]
             elsif v.is_a?(Symbol)
               [k, type_sym_to_class(v).to_s]
             else
               [k, v]
             end
           end
-        ]
+        ].merge(convert_git_attrs(git_attrs))
         fh
+      end
+
+      def convert_git_attrs(git_attrs)
+        git_attrs.map do |k, v|
+          case k
+          when :git_repo
+            [:_git_repo, v]
+          when :branch
+            [:_branch, v]
+          else
+            [k, v]
+          end
+        end.to_h
       end
 
       def connect
@@ -414,12 +483,17 @@ class Obj
       def wrap_obj(sequel_obj, type_sym)
         klass = type_sym_to_class(type_sym)
         obj = klass.allocate
-        attrs = sequel_obj.values.reject{|k,_| k == :id}
+        attrs = sequel_obj.values.reject{|k,_| k == :id || k == :_guid || k == :_git_repo || k == :_branch}
         translate_polymorphic_values(klass, attrs)
-        obj.reset(type_sym, SecureRandom.hex, attrs, rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self))
-        obj.added_to_db(
+        obj.reset(type_sym, SecureRandom.hex, attrs,
+                  rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self),
+                  track_changes: false)
+        obj.loaded_from_db(
           @database,
           db_obj: sequel_obj,
+          db_guid: sequel_obj[:_guid],
+          db_git_repo: sequel_obj[:_git_repo],
+          db_branch: sequel_obj[:_branch],
           rel_adapter: Obj::DatabaseAdapter::SqliteRelationship.new(obj, self))
         obj
       end

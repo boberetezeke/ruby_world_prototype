@@ -15,7 +15,7 @@ load "#{path}/database_adapter/in_memory_relationship.rb"
 
 class Obj
   attr_reader :id, :type_sym, :attrs, :changes
-  attr_reader :db_obj, :db
+  attr_reader :db_obj, :db, :db_guid, :db_git_repo, :db_branch
 
   def self.new_blank_obj(type_sym)
     d = classes[type_sym].allocate
@@ -30,9 +30,30 @@ class Obj
     @db_obj&.id
   end
 
-  def added_to_db(db, db_obj: nil, rel_adapter: nil)
+  def set_git_info(git_repo, branch)
+    @db_git_repo = git_repo
+    @db_branch = branch
+  end
+
+  def updated_in_db(db)
+    @changes.reset
+  end
+
+  def added_to_db(db, db_obj: nil,  db_guid: nil, db_git_repo: nil, db_branch: nil, rel_adapter: nil)
+    added_to_or_loaded_from_db(db, db_obj: db_obj, db_guid: db_guid, db_branch: db_branch, rel_adapter: rel_adapter)
+  end
+
+  def loaded_from_db(db, db_obj: nil,  db_guid: nil, db_git_repo: nil, db_branch: nil, rel_adapter: nil)
+    added_to_or_loaded_from_db(db, db_obj: db_obj, db_guid: db_guid, db_git_repo: db_git_repo, db_branch: db_branch, rel_adapter: rel_adapter)
+  end
+
+  def added_to_or_loaded_from_db(db, db_obj: nil, db_guid: nil, db_git_repo: nil, db_branch: nil, rel_adapter: nil)
     @db = db
     @db_obj = db_obj
+    @db_guid = db_guid
+    @db_git_repo = db_git_repo
+    @db_branch = db_branch
+    @changes.reset
     if rel_adapter
       rel_adapter.in_mem_adapter = Obj::DatabaseAdapter::InMemoryRelationship.new(self)
       @rel_adapter = rel_adapter
@@ -69,18 +90,41 @@ class Obj
     @rel_cache[rel.name] = true
   end
 
+  def history
+    if @db
+      @db.changes_for_obj(self).reverse_each do |change|
+        @changes.add(change)
+      end
+    end
+
+    @changes.history
+  end
+
+  def object_guid
+    GitBase::ObjectGuid.new(self.class, self.type_sym, self.db_guid)
+  end
+
   def dup
     d = self.class.allocate
-    d.reset(@type_sym, SecureRandom.hex, @attrs, db_obj: @db_obj)
+    d.reset(@type_sym, Obj::Id.new, @attrs, db_obj: @db_obj)
   end
 
   def default_belongs_to_attrs
     return @default_rel_attrs if @default_rel_attrs
-    @default_rel_attrs = self.class.relationships.select do |_, rel|
-      rel.rel_type == :belongs_to
-    end.map do |_, rel|
-      [rel.foreign_key, nil]
-    end.to_h
+    attrs = {}
+    belongs_to_rels.each do |_, rel|
+      attrs[rel.foreign_key] = nil
+      attrs[rel.foreign_guid] = nil
+    end
+    attrs.to_h
+  end
+
+  def belongs_to_rels
+    self.class.relationships.select { |_, rel| rel.rel_type == :belongs_to }
+  end
+
+  def is_foreign_key?(sym)
+    belongs_to_rels.map{|_k, rel| rel.foreign_key}.include?(sym)
   end
 
   def self.defaults

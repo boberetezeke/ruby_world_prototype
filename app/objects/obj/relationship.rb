@@ -1,5 +1,5 @@
 class Relationship
-  attr_reader :rel_type, :name, :foreign_key, :foreign_type
+  attr_reader :rel_type, :name, :foreign_key, :foreign_guid, :foreign_type
   attr_reader :target_type_sym, :inverse_of, :index, :polymorphic, :poly_classes
   attr_reader :through, :through_next, :through_back, :through_type_sym
   def initialize(rel_type, rel_name, foreign_key, target_type_sym,
@@ -12,6 +12,7 @@ class Relationship
     @rel_type = rel_type
     @name = rel_name
     @foreign_key = foreign_key
+    @foreign_guid = foreign_key.to_s.gsub(/_id$/, '_guid').to_sym
     @target_type_sym = target_type_sym
     @polymorphic = polymorphic
     @poly_classes = poly_classes

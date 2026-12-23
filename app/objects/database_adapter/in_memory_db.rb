@@ -75,9 +75,22 @@ class Obj
         @classes = {}
         @migrations_applied = []
         @changes = []
+        @git_bases = {}
       end
 
       def register_class(obj_class)
+      end
+
+      def git_base_exists?(path)
+        @git_bases[path]
+      end
+
+      def new_git_base(path)
+        @git_bases[path] = 'main'
+      end
+
+      def update_git_base(path, branch)
+        @git_bases[path] = branch
       end
 
       def unsaved?
@@ -140,7 +153,8 @@ class Obj
         obj.added_to_db(self, db_obj: obj)
 
         objs_of_type[obj.id] = obj
-        obj
+
+        true
       end
 
       def rem_obj(obj)
@@ -150,8 +164,15 @@ class Obj
       end
 
       def update_obj(obj)
-        return if obj.changes.empty?
+        return false if obj.changes.empty?
         @changes.push({change_type: :update_obj, obj: obj})
+        true
+      end
+
+      def changes_for_obj(obj)
+        @changes.select { |change| change[:obj] == obj }.map do |change|
+          change[:obj].changes.history
+        end.flatten
       end
 
       def where_by(type_sym, finder_hash)
