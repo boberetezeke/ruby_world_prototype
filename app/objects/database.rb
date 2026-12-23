@@ -122,8 +122,39 @@ class Obj::Database
 
   def switch_to_git_base(git_base)
     @git_base = git_base
-    @git_base.history(since: 'last-sync').entries.reverse.each do |entry|
-      puts "entry: #{entry}"
+    @git_base.history(since: 'last-sync').entries(combined: true).reverse.each do |entry|
+      if entry.changes_summary.is_new_object
+        new_object_from_git(entry)
+      else
+        update_object_from_git(entry)
+      end
+    end
+  end
+
+  def new_object_from_git(entry)
+    changes_summary = entry.changes_summary
+    klass = Obj.classes[changes_summary.object_guid.class_name.to_sym]
+    obj = klass.allocate
+    attrs = changes_summary.changes.map do |k, change|
+      [k, change.new_value]
+    end.to_h
+    # attrs = sequel_obj.values.reject{|k,_| k == :id || k == :_guid || k == :_git_repo || k == :_branch}
+    # translate_polymorphic_values(klass, attrs)
+    obj.reset(type_sym, SecureRandom.hex, attrs, track_changes: false)
+    add_obj(obj)
+  end
+
+  def update_object_from_git(entry)
+    changes_summary = entry.changes_summary
+    klass = Obj.classes[changes_summary.object_guid.class_name.to_sym]
+    obj = find_by(klass.type_sym, {id: changes_summary.object_guid.id}, git_attrs: {git_repo: changes_summary.object_guid.git_repo, branch: changes_summary.object_guid.branch})
+    if obj
+      changes_summary.changes.each do |k, change|
+        obj.attrs[k] = change.new_value
+      end
+      update_obj(obj)
+    else
+      raise "Object not found for update: #{changes_summary.object_guid}"
     end
   end
 
